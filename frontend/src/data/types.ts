@@ -19,6 +19,12 @@ export type ModuleMeta = {
   actionTargets: Record<string, string>
   hold?: { action: string; source: string; match_field: string; source_status: string; message: string } | null
   metrics: string[]
+  /** 勾选后批量提交（如通信检查批量送信号复测）。 */
+  batch?: { label: string } | null
+  /** 领取检测台入口（信号复测组单按原检查号领取）。 */
+  claim?: { label: string; fields: string[] } | null
+  /** 需要补录结果的动作：动作名 → 待填字段。 */
+  actionInputs?: Record<string, string[]>
 }
 
 export type PageResult = {
@@ -31,6 +37,7 @@ export type PageResult = {
 export type ActionResult = {
   ok: boolean
   message: string
+  entry?: (EntryRow & Record<string, unknown>) | null
 }
 
 export type OverviewResult = {

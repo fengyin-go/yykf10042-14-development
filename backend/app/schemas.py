@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Generic, TypeVar
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 T = TypeVar("T")
 
@@ -29,3 +29,22 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    values: dict[str, Any] | None = None
+
+
+class BatchRetestPayload(BaseModel):
+    """通信检查批量送信号复测：勾选的检查 id 列表与送测人。"""
+
+    ids: list[int] = Field(default_factory=list)
+    operator: str = ""
+
+
+class ClaimPayload(BaseModel):
+    """按原检查号领取检测台；重复领取按既有登记返回，避免占第二个台位。"""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    inspection_no: str = Field(alias="原检查号")
+    device: str = Field(default="", alias="通信设备")
+    bench: str | None = Field(default=None, alias="台位")
+    operator: str = Field(default="", alias="送测人")

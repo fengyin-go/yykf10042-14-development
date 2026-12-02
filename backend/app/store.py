@@ -32,16 +32,26 @@ class Store:
 
     @contextmanager
     def edit(self, module):
+        with self.edit_many([module]):
+            yield
+
+    @contextmanager
+    def edit_many(self, modules):
+        """一次写事务覆盖多个模块：BEGIN IMMEDIATE 串行化并发写入，
+        事务内对任一模块的读取都看到同一份快照，提交时全部落库。"""
+        names = list(dict.fromkeys(modules))
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            records = self.read(db, module)
-            token = self.active.set((db, module, records))
+            records = {name: self.read(db, name) for name in names}
+            token = self.active.set((db, frozenset(names), records))
             try:
-                yield
-                db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
-                )
+                yield records
+                for name, rows in records.items():
+                    db.execute(
+                        "INSERT INTO modules VALUES (?,?) "
+                        "ON CONFLICT(name) DO UPDATE SET records=excluded.records",
+                        (name, json.dumps(rows, ensure_ascii=False)),
+                    )
             finally:
                 self.active.reset(token)
 
@@ -59,7 +69,7 @@ class Store:
         active = self.active.get()
         if active:
             db, current, records = active
-            return records if module == current else self.read(db, module)
+            return records[module] if module in current else self.read(db, module)
         with closing(self.connect()) as db:
             return self.read(db, module)
 

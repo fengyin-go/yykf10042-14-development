@@ -8,7 +8,14 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
-from app.schemas import ActionPayload, ActionResult, EntryPayload, PageResult
+from app.schemas import (
+    ActionPayload,
+    ActionResult,
+    BatchRetestPayload,
+    ClaimPayload,
+    EntryPayload,
+    PageResult,
+)
 from app.services import service_for
 
 router = APIRouter(prefix="/api", tags=["业务资源"])
@@ -73,6 +80,33 @@ def export_entries(
     )
 
 
+@router.post("/{module}/batch-retest", response_model=ActionResult)
+def batch_retest(module: str, payload: BatchRetestPayload) -> ActionResult:
+    """通信检查批量送信号复测：勾选的检查本轮生成一张信号复测组单。"""
+    service = require_service(module)
+    handler = getattr(service, "batch_retest", None)
+    if handler is None:
+        raise HTTPException(status_code=400, detail=f"{service.ENTITY}不支持批量送信号复测")
+    summary, message = handler(payload.ids, payload.operator)
+    return ActionResult(ok=summary is not None, message=message, entry=summary)
+
+
+@router.post("/{module}/claim", response_model=ActionResult)
+def claim_bench(module: str, payload: ClaimPayload) -> ActionResult:
+    """按原检查号领取检测台；重复领取返回既有台位，不占第二个台位。"""
+    service = require_service(module)
+    handler = getattr(service, "claim_bench", None)
+    if handler is None:
+        raise HTTPException(status_code=400, detail=f"{service.ENTITY}不支持领取检测台")
+    entry, message = handler(
+        payload.inspection_no,
+        device=payload.device,
+        bench=payload.bench,
+        operator=payload.operator,
+    )
+    return ActionResult(ok=entry is not None, message=message, entry=entry)
+
+
 @router.get("/{module}/{entry_id}", response_model=dict)
 def get_entry(module: str, entry_id: int) -> dict[str, Any]:
     service = require_service(module)
@@ -85,14 +119,14 @@ def get_entry(module: str, entry_id: int) -> dict[str, Any]:
 @router.post("/{module}", response_model=ActionResult)
 def create_entry(module: str, payload: EntryPayload) -> ActionResult:
     service = require_service(module)
-    entry, missing = service.create_entry(payload.values)
-    if missing:
-        return ActionResult(ok=False, message=f"缺少必填字段：{'、'.join(missing)}")
+    entry, errors = service.create_entry(payload.values)
+    if errors:
+        return ActionResult(ok=False, message="；".join(errors))
     return ActionResult(ok=True, message=f"{service.ENTITY}已登记", entry=entry)
 
 
 @router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
 def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
     service = require_service(module)
-    entry, message = service.run_action(entry_id, payload.action.strip())
+    entry, message = service.run_action(entry_id, payload.action.strip(), payload.values)
     return ActionResult(ok=entry is not None, message=message, entry=entry)

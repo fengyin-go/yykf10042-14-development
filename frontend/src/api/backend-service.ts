@@ -38,10 +38,33 @@ export async function runAction(
   key: string,
   id: number,
   action: string,
+  values?: Record<string, string>,
 ): Promise<ActionResult> {
   const response = await request(`/api/${key}/${id}/actions`, {
     method: 'POST',
-    body: JSON.stringify({ action }),
+    body: JSON.stringify(values ? { action, values } : { action }),
+  })
+  return await response.json()
+}
+
+export async function sendBatchRetest(
+  key: string,
+  ids: number[],
+): Promise<ActionResult> {
+  const response = await request(`/api/${key}/batch-retest`, {
+    method: 'POST',
+    body: JSON.stringify({ ids }),
+  })
+  return await response.json()
+}
+
+export async function claimBench(
+  key: string,
+  values: Record<string, string>,
+): Promise<ActionResult> {
+  const response = await request(`/api/${key}/claim`, {
+    method: 'POST',
+    body: JSON.stringify(values),
   })
   return await response.json()
 }
